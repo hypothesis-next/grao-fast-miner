@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+graominer.cjs
+graominer-fast.cjs
+graominer.zip
+graohash
+graohash-cuda
+graohash-metal
