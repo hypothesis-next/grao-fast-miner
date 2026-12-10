@@ -9,6 +9,8 @@ strictly (below).
 **Unofficial.** Not made, checked or supported by the GRAO project. Use at your own risk; see
 `LICENSE` (MIT).
 
+The GRAO project itself: https://graocripto.com.br, source at https://github.com/GraoCripto/grao.
+
 **The official miner is not included.** Download `graominer.zip` yourself from the official GRAO
 site (https://graocripto.com.br). These tools fit exactly one version of its `graominer.cjs`, with
 sha256
