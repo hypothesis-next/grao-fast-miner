@@ -8,7 +8,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OFF=${GRAO_OFFICIAL:-$HOME/.grao-miner/graominer.cjs}
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-[ -f "$OFF" ] && [ "$(sha "$OFF")" = 4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7 ] \
+[ -f "$OFF" ] && [ "$(sha "$OFF")" = 6b026a0c61a8f65283721bfd3882d9c223819a177aa6a14f4a4080f93e6d3818 ] \
   || { echo "no checked official miner at $OFF - run mac/grao-mac.sh once, or set GRAO_OFFICIAL to your graominer.cjs"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; D=$T/grao-cloud; mkdir "$D"
 cp "$OFF" "$D/graominer.cjs"

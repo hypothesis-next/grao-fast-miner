@@ -23,7 +23,7 @@ The GRAO project itself: https://graocripto.com.br, source at https://github.com
 site (https://graocripto.com.br). These tools fit exactly one version of its `graominer.cjs`, with
 sha256
 
-    4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7
+    6b026a0c61a8f65283721bfd3882d9c223819a177aa6a14f4a4080f93e6d3818
 
 and refuse any other version, so a changed official miner is never patched blindly.
 

@@ -79,7 +79,7 @@ Usage: make-fast.py <official graominer.cjs> <out graominer-fast.cjs> <path of t
 """
 import hashlib, json, os, re, stat, sys
 
-OFFICIAL_SHA = "4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7"
+OFFICIAL_SHA = "6b026a0c61a8f65283721bfd3882d9c223819a177aa6a14f4a4080f93e6d3818"
 # The first line of every miner this tool writes (the second when the bundle starts with "#!"). A
 # failed build removes a file at the output path only when it carries this line: a file it made.
 MARKER = "// graominer-fast: patched by make-fast.py from the official graominer.cjs; rebuild, do not edit"
