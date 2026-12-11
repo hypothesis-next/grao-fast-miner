@@ -1,5 +1,13 @@
 # Fast share search for the GRAO miner (unofficial)
 
+> **Warning: written with AI, use at your own risk.** This code was written largely by an AI
+> coding assistant (Anthropic's Claude), then tested and reviewed, also with AI help. It has not
+> been audited by an independent human expert. It runs native code on your machine, uses your
+> CPU or GPU hard, and talks to the GRAO server for you. It comes with no warranty of any kind
+> (see `LICENSE`): you may lose mining time, shares or rewards, and you are responsible for any
+> cost, power use, hardware wear or rented-GPU bill. Read the code before you run it, and never
+> give it, or anything else, your private key or seed words.
+
 This folder makes the official GRAO miner find shares much faster. It does not replace the miner:
 it patches your own copy of the official `graominer.cjs` so each of its worker threads hands the
 search to a small native program instead of JavaScript. The share format and the way the miner
