@@ -10,7 +10,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$HOME/.grao-miner; mkdir -p "$W"; chmod 700 "$W"
 ZIP=${GRAO_ZIP:-$HOME/Downloads/graominer.zip}
-OFFICIAL_SHA=5a60497cde73d38dbe2cb3010ab43eac2e1c6a1fd5ba8dc6f9369c0f128a36b6
+OFFICIAL_SHA=4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7
 case "${1:-light}" in light) DUTY=0.5 ;; medium) DUTY=0.8 ;; max) DUTY=1 ;; *) echo "use light, medium or max"; exit 1 ;; esac
 command -v node >/dev/null || { echo "Node.js 18+ is needed: https://nodejs.org"; exit 1; }
 command -v swiftc >/dev/null || { echo "swiftc is needed: install Apple's command line tools (xcode-select --install)"; exit 1; }

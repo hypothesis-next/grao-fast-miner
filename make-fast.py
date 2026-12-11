@@ -49,7 +49,7 @@ What else the patched miner does:
     yet" reply (no challenge, or a negative minute) is a quiet wait; the server's seconds-left is
     kept within 1..65 s before it sets a timer; each endpoint is asked at most once a second after
     a failure (and a GET at most once a second at all); amounts are shown only when they are 1 to
-    40 digits (else "?"), so no reply can freeze the miner in the official formatter; and anything
+    40 digits (else "?"); and anything
     from the server that is printed is a checked number or text with control and invisible
     formatting characters, and runs of more than 2 combining marks, removed.
 
@@ -77,9 +77,9 @@ Environment at run time (all optional):
 
 Usage: make-fast.py <official graominer.cjs> <out graominer-fast.cjs> <path of the hasher program>
 """
-import hashlib, json, os, stat, sys
+import hashlib, json, os, re, stat, sys
 
-OFFICIAL_SHA = "5a60497cde73d38dbe2cb3010ab43eac2e1c6a1fd5ba8dc6f9369c0f128a36b6"
+OFFICIAL_SHA = "4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7"
 # The first line of every miner this tool writes (the second when the bundle starts with "#!"). A
 # failed build removes a file at the output path only when it carries this line: a file it made.
 MARKER = "// graominer-fast: patched by make-fast.py from the official graominer.cjs; rebuild, do not edit"
@@ -181,9 +181,8 @@ var PRAZO_ENVIO_MAX_MS = 120e3;   // ... but its answer is still taken until thi
 var MARGEM_TOLERANCIA_MS = 2e3;   // see enviarPendentes
 var PARADA_ENVIO_MS = 22e3;       // a normal stop: uploads and their answers wait at most this long
 var PARADA_FALHA_MS = 3.5e3;      // ... and after a failure (whose backstop is 5 s)
-// The public server keeps at most this many shares per address per minute (MAX_SHARES_MINUTO in
-// servidor/src/minerio.js, published as regras.sharesPorMinutoPorEndereco); more are refused there.
-var MAX_SHARES_MINUTO = 5000;
+// MAX_SHARES_MINUTO (5000) is the official bundle's own: the most shares the public server keeps per
+// address per minute (servidor/src/minerio.js, published as regras.sharesPorMinutoPorEndereco).
 var GRACA_NATIVO_MS = 2e3;        // SIGTERM, then SIGKILL this long after
 // the upload limit and share ages use this clock, which never jumps when the system clock is set
 var agoraMono = () => performance.now();
@@ -196,7 +195,9 @@ var DIFIC_PISO = 8, DIFIC_TETO = 48;
 function dificMinValida(v) {
   return Number.isInteger(v) && v >= DIFIC_PISO && v <= DIFIC_TETO;
 }
-function dificuldadeValida(v, dificMin) {
+// (not dificuldadeValida: the official bundle now has its own, 8..64 and one argument, which as a
+// later top-level var would silently replace a function of that name)
+function dificuldadeNativaValida(v, dificMin) {
   return Number.isInteger(v) && v >= Math.max(DIFIC_PISO, dificMin) && v <= DIFIC_TETO;
 }
 // The grace the server gives the minute that just ended, in seconds (regras.toleranciaS: GRACA_S,
@@ -209,7 +210,7 @@ function toleranciaDoServidor(regras) {
 // to the number of shares sent; anything else (null, a number, a list, missing, non-numeric or
 // too-large counts) is a failed upload. The miner count is optional: missing or null is no count.
 // So is tTravado (the difficulty the server holds this address to), but when it is there it must
-// be one the server can give (dificuldadeValida), or the reply is not understood.
+// be one the server can give (dificuldadeNativaValida), or the reply is not understood.
 function contagemValida(v) {
   return Number.isSafeInteger(v) && v >= 0;
 }
@@ -217,7 +218,7 @@ function respostaEnvioValida(r, enviadas, dificMin) {
   return r !== null && typeof r === "object" && !Array.isArray(r) && contagemValida(r.aceitos) &&
     contagemValida(r.recusados) && r.aceitos + r.recusados <= enviadas &&
     (r.mineradores === undefined || r.mineradores === null || contagemValida(r.mineradores)) &&
-    (r.tTravado === undefined || r.tTravado === null || dificuldadeValida(r.tTravado, dificMin));
+    (r.tTravado === undefined || r.tTravado === null || dificuldadeNativaValida(r.tTravado, dificMin));
 }
 // text from the server, made safe to print: no control characters (C0, DEL, C1), no invisible
 // format characters (bidi overrides and isolates, zero-width marks), no line or paragraph
@@ -227,26 +228,11 @@ function textoSeguro(s) {
   return Array.from(String(s).slice(0, 400).replace(INSEGURO, "?").replace(MARCAS_DEMAIS, "$1")).slice(0, 200).join("");
 }
 // An amount from the server (in wei) is formatted only when it is text of 1 to 40 decimal digits or
-// a whole number from 0 to 2^53 - 1; anything else is shown as "?". (The official formatter's
-// thousands-separator regex takes time that grows with the square of the length: a long enough
-// amount froze the whole miner, Ctrl+C included.)
+// a whole number from 0 to 2^53 - 1; anything else is shown as "?", so one odd amount does not lose
+// the whole balance line. (The 2026-12-07 official formatter froze the miner on a long amount; the
+// 2026-12-11 one is linear.)
 function quantiaValida(v) {
   return typeof v === "string" ? /^[0-9]{1,40}$/.test(v) : Number.isSafeInteger(v) && v >= 0;
-}
-// thousands separators in time that grows only with the length; the same result as the official
-// regex for a string of digits
-function agruparMilhares(d) {
-  let s = "";
-  for (let i = 0; i < d.length; i++) {
-    if (i > 0 && (d.length - i) % 3 === 0) s += ".";
-    s += d[i];
-  }
-  return s;
-}
-// a value from the server to print: a finite number as it is, text made safe, anything else "?"
-function textoServidor(v) {
-  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "?";
-  return typeof v === "string" ? textoSeguro(v) : "?";
 }
 // A minute number from the server: a whole number, or text of digits that is one.
 function minutoDoServidor(v) {
@@ -275,7 +261,7 @@ function lerEstado(e) {
   if (typeof e.desafio !== "string" || !/^(0x)?[0-9a-fA-F]{64}$/.test(e.desafio)) return "its challenge is not 64 hex digits";
   if (!temDificMin) return "it has no minimum difficulty";
   const t = e.t === undefined || e.t === null ? null : e.t;
-  if (t !== null && !dificuldadeValida(t, e.dificMin)) return `its difficulty is not a whole number from its minimum (${e.dificMin}) to ${DIFIC_TETO}`;
+  if (t !== null && !dificuldadeNativaValida(t, e.dificMin)) return `its difficulty is not a whole number from its minimum (${e.dificMin}) to ${DIFIC_TETO}`;
   return { naoComecou: false, minuto, dificMin: e.dificMin, t, tolerancia };
 }
 // The wait before the next state request, from the server's "seconds left in this minute": kept
@@ -362,7 +348,9 @@ async function buscarRede(ponto, url, opcoes, limiteBytes = LIMITE_ESTADO_BYTES,
           redirecionamentoAvisado.add(ponto);
           console.error(`graominer: the server answered ${ponto} with a redirect; refused (this miner never follows redirects)`);
         }
-        throw new Error("the server answered with a redirect, which this miner refuses");
+        const x = new Error("the server answered with a redirect, which this miner refuses");
+        x.redirecionamento = "3xx";   // the official semConexao names it
+        throw x;
       }
       throw e;
     }
@@ -915,33 +903,36 @@ EDITS = [
      "  const fimDoMinuto = /* @__PURE__ */ new Map(), encerrados = /* @__PURE__ */ new Set();\n"
      "  const limiteEnvio = criarLimiteEnvio(inteiroDoAmbiente(\"GRAO_UPLOADS_PER_MIN\", 60, 1, 100) || 60);\n"
      "  let descartadas = 0, semResposta = 0, toleranciaS = null;\n"
-     "  const guardadasMinuto = /* @__PURE__ */ new Map(), cheios = /* @__PURE__ */ new Set();\n"),
+     "  const cheios = /* @__PURE__ */ new Set();\n"),
     # the server is not trusted: every request goes through buscarRede (no redirects, at most one a
     # second per endpoint after a failure, one a second for a GET), a state reply of the wrong shape
     # is a failed request instead of a crash, and its seconds-left is clamped before it sets a timer
     # (pedir is used only for the state request once enviarPendentes is replaced)
-    ("    const r = await fetch(api + caminho, corpo ? { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify(corpo) } : {});\n",
+    ("    const r = await fetch(api + caminho, { redirect: \"manual\", ...corpo ? { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify(corpo) } : { signal: AbortSignal.timeout?.(2e4) } });\n"
+     "    if (r.type === \"opaqueredirect\" || r.status >= 300 && r.status < 400) {\n"
+     "      const e = new Error(\"redirecionamento\");\n"
+     "      e.redirecionamento = r.status || \"3xx\";\n"
+     "      throw e;\n"
+     "    }\n",
      "    const r = await buscarRede(caminho.replace(/\\?.*$/, \"\"), api + caminho, corpo ? { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify(corpo) } : {}, LIMITE_ESTADO_BYTES, PRAZO_ESTADO_MS);\n"),
-    ("      const r = await fetch(`${api}/api/conta/${conta.toLowerCase()}`);\n",
+    ("      const r = await fetch(`${api}/api/conta/${conta.toLowerCase()}`, { redirect: \"manual\", signal: AbortSignal.timeout(2e4) });\n",
      "      const r = await buscarRede(\"/api/conta\", `${api}/api/conta/${conta.toLowerCase()}`, {}, LIMITE_ESTADO_BYTES, PRAZO_ESTADO_MS);\n"),
-    # amounts: only 1 to 40 digits are formatted (else "?"), and the thousands separators no longer use
-    # the official regex, whose time grows with the square of the length
+    # amounts: only 1 to 40 digits are formatted (else "?")
     ("var fmtGrao = (wei, casas) => {\n  const s = formatarGrao(wei, casas);\n",
      "var fmtGrao = (wei, casas) => {\n  if (!quantiaValida(wei)) return \"?\";\n  const s = formatarGrao(wei, casas);\n"),
-    ("  let s = inteiro.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, \".\");\n",
-     "  let s = agruparMilhares(inteiro.toString());\n"),
     ("      e = await pedir(`/api/estado?conta=${conta}`);\n"
+     "      if (!estadoValido(e)) throw new Error(\"resposta inv\\xE1lida\");\n"
      "      est.erro = null;\n"
-     "    } catch {\n"
-     "      est.erro = \"sem conex\\xE3o com o servidor\";\n"
+     "    } catch (x) {\n"
+     "      est.erro = semConexao(x);\n"
      "      avisar();\n"
      "      timerMinuto = setTimeout(novoMinuto, 5e3);\n"
      "      return;\n"
      "    }\n"
      "    est.dificMin = e.dificMin;\n",
      "      e = await pedir(`/api/estado?conta=${conta}`);\n"
-     "    } catch {\n"
-     "      est.erro = \"sem conex\\xE3o com o servidor\";\n"
+     "    } catch (x) {\n"
+     "      est.erro = semConexao(x);\n"
      "      avisar();\n"
      "      timerMinuto = setTimeout(novoMinuto, 5e3);\n"
      "      return;\n"
@@ -960,40 +951,36 @@ EDITS = [
      "    est.erro = null;\n"
      "    if (lido.dificMin !== null) est.dificMin = lido.dificMin;\n"
      "    toleranciaS = lido.tolerancia;\n"),
-    ("      timerMinuto = setTimeout(novoMinuto, Math.min(60, e.segundosRestantes) * 1e3 + 300);\n",
-     "      timerMinuto = setTimeout(novoMinuto, atrasoDoServidor(e.segundosRestantes));\n"),
-    ("    timerMinuto = setTimeout(novoMinuto, e.segundosRestantes * 1e3 + 300);\n",
-     "    timerMinuto = setTimeout(novoMinuto, atrasoDoServidor(e.segundosRestantes));\n"),
+    # (the official esperaMs is close, but reads text as 5 s; atrasoDoServidor is kept)
+    ("      timerMinuto = setTimeout(novoMinuto, esperaMs(e.segundosRestantes));\n      return;\n",
+     "      timerMinuto = setTimeout(novoMinuto, atrasoDoServidor(e.segundosRestantes));\n      return;\n"),
+    ("    avisar();\n    timerMinuto = setTimeout(novoMinuto, esperaMs(e.segundosRestantes));\n",
+     "    avisar();\n    timerMinuto = setTimeout(novoMinuto, atrasoDoServidor(e.segundosRestantes));\n"),
     ("      est.t = Number.isInteger(e.t) ? e.t : escolherT();\n",
      "      est.t = lido.t !== null ? lido.t : escolherT();\n"),
-    # balance line: block number and miner count from the server are printed only as finite
-    # numbers or as text made safe (the amounts go through BigInt, which prints only digits)
-    ("` | \\xFAltimo bloco ${ult.bloco}: +${fmtGrao(ult.ganho, 4)} (${ult.mineradores} minerando)`, "
-     "` | last block ${ult.bloco}: +${fmtGrao(ult.ganho, 4)} (${ult.mineradores} mining)`",
-     "` | \\xFAltimo bloco ${textoServidor(ult.bloco)}: +${fmtGrao(ult.ganho, 4)} (${textoServidor(ult.mineradores)} minerando)`, "
-     "` | last block ${textoServidor(ult.bloco)}: +${fmtGrao(ult.ganho, 4)} (${textoServidor(ult.mineradores)} mining)`"),
-    # at most MAX_SHARES_MINUTO shares are kept for one minute (the server takes no more from one
-    # address); the rest are not kept, and that is said once for the minute
-    ("      l.push(...msg.achados);",
+    # the official now keeps at most MAX_SHARES_MINUTO shares a minute (the server takes no more
+    # from one address); that is said once for the minute. Shares found after a stop began are counted
+    # and not kept; each kept share carries when it was found (for the stale check)
+    ("    const achados = msg.achados.slice(0, MAX_SHARES_MINUTO - n);\n",
+     "    const achados = msg.achados.slice(0, MAX_SHARES_MINUTO - n);\n"
+     "    if (est.rodando && achados.length < msg.achados.length && tDoMinuto.has(msg.minuto) && !cheios.has(msg.minuto)) {\n"
+     "      cheios.add(msg.minuto);\n"
+     "      aoLog(`minute ${msg.minuto}: ${MAX_SHARES_MINUTO} shares found, the most the server takes from one address in a minute; more found in this minute are not kept`);\n"
+     "    }\n"),
+    ("      l.push(...achados);",
      "      if (!est.rodando) {\n"
-     "        achadasParando += msg.achados.length;\n"
+     "        achadasParando += achados.length;\n"
      "        return;\n"
      "      }\n"
-     "      const em = agoraMono(), ja = guardadasMinuto.get(msg.minuto) || 0;\n"
-     "      const cabem = Math.min(msg.achados.length, Math.max(0, MAX_SHARES_MINUTO - ja));\n"
-     "      for (let k = 0; k < cabem; k++) l.push({ n: msg.achados[k], em });\n"
-     "      guardadasMinuto.set(msg.minuto, ja + cabem);\n"
-     "      if (cabem < msg.achados.length && ja + cabem === MAX_SHARES_MINUTO && !cheios.has(msg.minuto)) {\n"
-     "        cheios.add(msg.minuto);\n"
-     "        aoLog(`minute ${msg.minuto}: ${MAX_SHARES_MINUTO} shares found, the most the server takes from one address in a minute; more found in this minute are not kept`);\n"
-     "      }"),
+     "      const em = agoraMono();\n"
+     "      for (const x of achados) l.push({ n: x, em });"),
     ("      tDoMinuto.set(e.minuto, est.t);\n",
      "      tDoMinuto.set(e.minuto, est.t);\n"
      "      fimDoMinuto.set(e.minuto, agoraMono() + segundosAteOFim(e.segundosRestantes) * 1e3);\n"),
-    ("      for (const m of tDoMinuto.keys()) if (m < e.minuto - 2) tDoMinuto.delete(m);\n",
-     "      for (const m of tDoMinuto.keys()) if (m < e.minuto - 2) tDoMinuto.delete(m);\n"
+    ("      for (const m of tDoMinuto.keys()) if (m < e.minuto - 2) {\n        tDoMinuto.delete(m);\n        guardadas.delete(m);\n      }\n",
+     "      for (const m of tDoMinuto.keys()) if (m < e.minuto - 2) {\n        tDoMinuto.delete(m);\n        guardadas.delete(m);\n      }\n"
      "      for (const m of fimDoMinuto.keys()) if (m < e.minuto - 10) {\n"
-     "        fimDoMinuto.delete(m);\n        encerrados.delete(m);\n        cheios.delete(m);\n        guardadasMinuto.delete(m);\n      }\n"),
+     "        fimDoMinuto.delete(m);\n        encerrados.delete(m);\n        cheios.delete(m);\n      }\n"),
     ("        if (est.minuto !== null) enviarPendentes(est.minuto);",
      "        for (const m of [...pendentes.keys()]) enviarPendentes(m);"),
     # the minute that just ended: its shares are sent at once, as in the official miner, and once more
@@ -1011,6 +998,41 @@ EDITS = [
      "      await esperarRespostas();\n"
      "      relatarParada();"),
 ]
+
+# Every name the patch declares (at the top level of the bundle, and in the client where the upload
+# function goes) must not appear anywhere in the official bundle: a second declaration of a name, in
+# the same scope, replaces the first without a word (the 2026-12-11 bundle added a top-level
+# dificuldadeValida that would have replaced ours with one that accepts other difficulties).
+def declared_names(code, indent):
+    names = set()
+    for line in code.split("\n"):
+        if not line.startswith(indent) or line[len(indent):len(indent) + 1] in (" ", "}"):
+            continue
+        body = re.sub(r"\s+//.*$", "", line[len(indent):])   # a comment after the code
+        m = re.match(r"(?:async\s+)?function\s+([A-Za-z_$][\w$]*)", body)
+        if m:
+            names.add(m.group(1))
+            continue
+        m = re.match(r"(?:var|let|const)\s+(.*)$", body)
+        if m:
+            depth, cur = 0, ""
+            for ch in m.group(1):   # split at the commas outside brackets: a, b = f(x, y), c
+                if ch in "([{":
+                    depth += 1
+                elif ch in ")]}":
+                    depth -= 1
+                if ch == "," and depth == 0:
+                    names.update(re.findall(r"^\s*([A-Za-z_$][\w$]*)", cur))
+                    cur = ""
+                else:
+                    cur += ch
+            names.update(re.findall(r"^\s*([A-Za-z_$][\w$]*)", cur))
+    return names
+mine = (declared_names(NATIVE, "") | declared_names(SEND, "  ")) - {"enviarPendentes"}
+taken = sorted(x for x in mine if re.search(r"(?<![\w$])" + re.escape(x) + r"(?![\w$])", src))
+if taken:
+    fail("the official bundle already uses the name " + ", ".join(taken) + ", which the patch declares; "
+         "refusing to patch it")
 
 a, b = src.count(SEND_START), src.count(SEND_END)
 if a != 1 or b != 1 or src.index(SEND_START) > src.index(SEND_END):

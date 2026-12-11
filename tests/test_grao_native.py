@@ -41,7 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.abspath(os.environ.get("GRAO_TEST_SRC") or os.path.join(HERE, ".."))
 TESTS = os.path.join(SRC, "tests") if os.path.isdir(os.path.join(SRC, "tests")) else HERE
 BUNDLE = os.path.expanduser(os.environ.get("GRAO_OFFICIAL") or "~/.grao-miner/graominer.cjs")
-OFFICIAL_SHA = "5a60497cde73d38dbe2cb3010ab43eac2e1c6a1fd5ba8dc6f9369c0f128a36b6"
+OFFICIAL_SHA = "4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7"
 ADDR = "0x" + "00" * 20                     # placeholder, not a wallet
 M32, M64 = (1 << 32) - 1, (1 << 64) - 1
 SECTIONS = ("hashers", "orphan", "build", "miner-fail", "miner-stop", "miner-env", "uploads", "server", "scripts")
@@ -844,6 +844,13 @@ def build_guards(m, D, FAST):
     attempt("an extra fetch( in the output", official + b"\n// fetch(\n", "expected exactly one fetch")
     attempt("another way of making requests in the output", official + b'\n// require("node:https")\n', "another way of making requests")
     attempt("an extra state-request timer in the output", official + b"\n// setTimeout(novoMinuto, 1);\n", "expected 4 state-request timers")
+    # a name the native code declares at the top level, declared again by the bundle, would silently
+    # replace (or be replaced by) the official one: the 2026-12-11 bundle added its own dificuldadeValida
+    for name in (b"dificuldadeNativaValida", b"textoSeguro", b"buscarRede"):
+        attempt(f"the bundle declaring {name.decode()}, a top-level name of the native code",
+                official + b"\nvar " + name + b" = (x) => true;\n", "already uses the name " + name.decode())
+    attempt("the bundle declaring a top-level function named like the native code",
+            official + b"\nfunction lerEstado(e) {\n  return e;\n}\n", "already uses the name lerEstado")
     attempt("the official thousands-separator regex left in the output", official + b"\n// (?=(\\d{3})+(?!\\d))\n",
             "thousands-separator regex is still there")
     # the output path is the bundle itself: the build fails, and the bundle is never removed
@@ -1870,7 +1877,7 @@ def escapes(m, FAST):
     rc, out, t0, t1 = m.run(FAST, mock, {"FAKE_MODE": "honest", "FAKE_DELAY": "0.05"}, signal_after=3, clock=X)
     mock.close()
     bad = sorted({f"U+{ord(c):04X}" for c in UNSAFE.findall(out)})
-    shown = "share upload failed, will retry: bad ?]0;TITLE?" in out and re.search(r"last block bad \?\]0;TITLE\?.* mining\)", out)
+    shown = "share upload failed, will retry: bad ?]0;TITLE?" in out and re.search(r"last block \?: \+.* \(\? mining\)", out)   # the official prints these only as whole numbers
     marks = longest_mark_run(out)
     return (f"server, escape codes and invisible characters in the state, upload and balance replies: none reach the "
             f"output ({', '.join(bad) or 'none'}), at most 2 combining marks in a row ({marks}), the error and balance "

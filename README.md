@@ -15,7 +15,7 @@ The GRAO project itself: https://graocripto.com.br, source at https://github.com
 site (https://graocripto.com.br). These tools fit exactly one version of its `graominer.cjs`, with
 sha256
 
-    5a60497cde73d38dbe2cb3010ab43eac2e1c6a1fd5ba8dc6f9369c0f128a36b6
+    4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7
 
 and refuse any other version, so a changed official miner is never patched blindly.
 
@@ -126,46 +126,42 @@ nonce in the requested range, in the same order as the official JavaScript searc
 
 ## What the fast build hardens beyond the official miner
 
-The patched miner treats the server as untrusted for every request it makes:
+The official miner of 2026-12-11 already refuses redirects, checks the shape of the state reply,
+keeps the server's "seconds left" within 1 to 60, gives up on a state or balance request after 20
+seconds, keeps at most 5,000 shares a minute and prints only whole numbers from the balance reply.
+The patched miner keeps all of that and goes further, treating the server as untrusted for every
+request it makes:
 
-- Bad replies: a state reply of the wrong shape (`null`, text, a list, no whole-number minute, a
-  challenge that is not 64 hex digits) is a failed request with one warning, asked again 5
-  seconds later. So is one with a difficulty no GRAO server gives: the minimum difficulty
-  (`dificMin`) must be there and be a whole number from 8 to 48, and the difficulty `t`, when given,
-  a whole number from that minimum to 48 (the public server's limits, and the official miner's own
-  floor of 8). The official miner takes any value: at a difficulty of 0 every hash is a share, and it
-  sends tens of thousands of uploads a minute while its memory grows (seen in tests: 3.8 GB in 20
-  seconds and still sending 47 seconds after Ctrl+C; in `max` mode, out of memory in 15 seconds). A
-  `t` that is missing or null means an older server, and the miner picks it as the official one
-  does.
+- Difficulty: the minimum difficulty (`dificMin`) must be a whole number from 8 to 48, and the
+  difficulty `t`, when given, a whole number from that minimum to 48 (the public server's limits).
+  The official miner takes anything from 8 to 64, including a `t` below the server's own minimum.
+  A state reply that fails this, or is of the wrong shape, is a failed request with one warning,
+  asked again 5 seconds later. A `t` that is missing or null means an older server, and the miner
+  picks it as the official one does. The official "mining has not started yet" reply (no
+  challenge, or a negative minute) is handled as the official miner does, and a minute sent as
+  digits in text is accepted.
 - Batch size: the hasher is never asked for a batch expected to hold more than 65,536 shares (2 to
   the power of `t` + 16 nonces), whatever `GRAO_LOTE` says, so a low difficulty cannot make one
-  reply tens of megabytes long. The official miner crashes on a `null` state reply. The official "mining has
-  not started yet" reply (no challenge, or a negative minute) is handled as the official miner
-  does, and a minute sent as digits in text is accepted.
+  reply tens of megabytes long.
 - Size cap: a reply larger than 64 KiB (state, balance) or 256 KiB (share upload) is refused
   unread, whether the server says its size up front or not, so no reply can fill the miner's
-  memory.
+  memory. The official miner reads any size.
 - Request deadlines: each request must be answered in full, headers and body, within 20 seconds
   (state, balance) or 120 seconds (share upload, which is no longer waited for after 30; see
   above); a reply that starts and then stalls is a failed request, shown as a warning. The official
-  miner can wait about five minutes without asking for a new challenge. The deadline does not rest
-  on Node.js's abort signal alone, which on some versions (seen on Node.js 22.23.1) stops working on
-  a request once a garbage collection has run: at the deadline the miner also closes the reply
-  itself. The tests check this with a collection every 200 ms.
-- Amounts: a balance or reward is shown only when it is 1 to 40 digits, otherwise as `?`. A very
-  long amount in the balance reply freezes the official miner (its number formatting slows down
-  with the square of the length), Ctrl+C included.
-- Request flood clamp: the server's "seconds left in this minute" is kept within 1 to 65 seconds
-  before it sets the next state request, and each endpoint is asked at most once a second after a
-  failure (a GET at most once a second at all). The official miner sends hundreds of requests a
-  second when that value is negative, huge or not a number.
-- No redirects: a redirect is refused and reported on one line, so your address and shares go
-  only to the server you set. The official miner follows them.
-- Sanitised output: text from the server is printed only with control characters, escape codes,
-  invisible bidi and formatting characters, and runs of more than two combining marks removed,
-  and numbers only when they are real numbers. The official miner prints the balance reply's
-  fields as they come.
+  miner has no deadline on uploads, and its 20-second one rests on Node.js's abort signal alone,
+  which on some versions (seen on Node.js 22.23.1) stops working on a request once a garbage
+  collection has run: at the deadline the patched miner also closes the reply itself. The tests
+  check this with a collection every 200 ms.
+- Amounts: a balance or reward is shown only when it is 1 to 40 digits, otherwise as `?`.
+- Request pacing: each endpoint is asked at most once a second after a failure (a GET at most once
+  a second at all), and "seconds left" sent as digits in text is read as a number.
+- Redirects are refused (as the official miner now does), so your address and shares go only to
+  the server you set; the first one is reported once on its own line, then as a warning while it
+  lasts.
+- Sanitised output: text from the server (an upload's error message) is printed only with control
+  characters, escape codes, invisible bidi and formatting characters, and runs of more than two
+  combining marks removed.
 
 Other settings (all optional; bad values are refused at start with a message):
 

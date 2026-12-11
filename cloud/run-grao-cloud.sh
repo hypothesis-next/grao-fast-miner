@@ -60,7 +60,7 @@ if [ -n "$MISS" ]; then
   exit 1
 fi
 
-OFFICIAL_SHA=5a60497cde73d38dbe2cb3010ab43eac2e1c6a1fd5ba8dc6f9369c0f128a36b6
+OFFICIAL_SHA=4247af56161682836bd23cd5ab60bbb28dcb564084ce369c6b58efaf90379ea7
 [ -f graominer.cjs ] && [ "$(sha256sum graominer.cjs | cut -d' ' -f1)" = "$OFFICIAL_SHA" ] || {
   echo "graominer.cjs is missing or is not the official version this was written for - not running"; exit 1; }
 nvidia-smi --query-gpu=name,power.limit --format=csv,noheader
